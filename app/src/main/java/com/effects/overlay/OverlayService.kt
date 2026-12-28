@@ -57,11 +57,7 @@ class OverlayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == "CLEAR_DRIFTS") {
-            overlayView?.clearDrifts()
-        } else {
-            overlayView?.reloadConfig()
-        }
+        overlayView?.reloadConfig()
         return START_STICKY
     }
 
@@ -72,14 +68,25 @@ class OverlayService : Service() {
     }
 
     private fun startForegroundNotification() {
+        val lang = getSharedPreferences("EffectsPrefs", Context.MODE_PRIVATE).getString("lang", "UK") ?: "UK"
         val channelId = "effects_overlay_channel"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(channelId, "Ефекти екрана", NotificationManager.IMPORTANCE_LOW)
+            val channel = NotificationChannel(channelId, "Screen Effects", NotificationManager.IMPORTANCE_LOW)
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
+        val title = when (lang) {
+            "RU" -> "Эффекты экрана активны"
+            "EN" -> "Screen effects active"
+            else -> "Ефекти екрана активні"
+        }
+        val subtitle = when (lang) {
+            "RU" -> "Нажмите, чтобы изменить настройки"
+            "EN" -> "Tap to change settings"
+            else -> "Натисніть, щоб змінити налаштування"
+        }
         val notification = NotificationCompat.Builder(this, channelId)
-            .setContentTitle("Ефекти екрана активні")
-            .setContentText("Натисніть, щоб змінити налаштування")
+            .setContentTitle(title)
+            .setContentText(subtitle)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
             .build()
@@ -89,11 +96,9 @@ class OverlayService : Service() {
     inner class EffectCanvasView(context: Context) : View(context) {
         private var effectType = "SNOW"
         private var intensity = 1
-        private var driftsEnabled = true
-        private var garlandEnabled = true
+        private var garlandEnabled = false
 
         private val particles = mutableListOf<Particle>()
-        private var driftHeights = FloatArray(0)
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private var tick = 0f
 
@@ -105,13 +110,8 @@ class OverlayService : Service() {
             val prefs = context.getSharedPreferences("EffectsPrefs", Context.MODE_PRIVATE)
             effectType = prefs.getString("effect", "SNOW") ?: "SNOW"
             intensity = prefs.getInt("intensity", 1)
-            driftsEnabled = prefs.getBoolean("drifts", true)
-            garlandEnabled = prefs.getBoolean("garland", true)
+            garlandEnabled = prefs.getBoolean("garland", false)
             initParticles()
-        }
-
-        fun clearDrifts() {
-            for (i in driftHeights.indices) driftHeights[i] = 0f
         }
 
         private fun initParticles() {
@@ -182,7 +182,6 @@ class OverlayService : Service() {
 
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
             super.onSizeChanged(w, h, oldw, oldh)
-            driftHeights = FloatArray(w / 10 + 2) { 0f }
             initParticles()
         }
 
@@ -194,20 +193,6 @@ class OverlayService : Service() {
                 drawGarland(canvas)
             }
 
-            if (effectType == "SNOW" && driftsEnabled && driftHeights.isNotEmpty()) {
-                paint.style = Paint.Style.FILL
-                paint.color = Color.argb(230, 240, 248, 255)
-                val step = width.toFloat() / (driftHeights.size - 1)
-                val path = Path()
-                path.moveTo(0f, height.toFloat())
-                for (i in driftHeights.indices) {
-                    path.lineTo(i * step, height - driftHeights[i])
-                }
-                path.lineTo(width.toFloat(), height.toFloat())
-                path.close()
-                canvas.drawPath(path, paint)
-            }
-
             for (p in particles) {
                 when (effectType) {
                     "SNOW" -> {
@@ -216,16 +201,7 @@ class OverlayService : Service() {
                         paint.color = Color.argb(p.alpha, 255, 255, 255)
                         paint.style = Paint.Style.FILL
                         canvas.drawCircle(p.x, p.y, p.size, paint)
-
-                        if (p.y > height) {
-                            if (driftsEnabled && driftHeights.isNotEmpty()) {
-                                val idx = ((p.x / width) * (driftHeights.size - 1)).toInt().coerceIn(0, driftHeights.size - 1)
-                                if (driftHeights[idx] < 140f) {
-                                    driftHeights[idx] += 0.35f
-                                }
-                            }
-                            resetParticle(p)
-                        }
+                        if (p.y > height) resetParticle(p)
                     }
                     "RAIN" -> {
                         p.y += p.vy
@@ -250,32 +226,36 @@ class OverlayService : Service() {
                         canvas.drawCircle(p.x, p.y, p.size, paint)
                     }
                     "FIRE" -> {
-p.y += p.vy
-p.x += sin(tick * 2f + p.phase) * 2f
-paint.color = Color.argb(p.alpha, 255, Random.nextInt(80, 180), 0)
-paint.style = Paint.Style.FILL
-canvas.drawCircle(p.x, p.y, p.size, paint)
-if (p.y < 0) resetParticle(p)
-}
-}
-}
-postInvalidateDelayed(16)
-}
-private fun resetParticle(p: Particle) {
-val fresh = createParticle(width, height, randomY = false)
-p.x = fresh.x
-p.y = fresh.y
-p.vx = fresh.vx
-p.vy = fresh.vy
-}
-private fun drawGarland(canvas: Canvas) {
-val colors = intArrayOf(
-Color.RED, Color.GREEN, Color.YELLOW, Color.CYAN, Color.MAGENTA
-)
-val spacing = 65f
-var index = 0
-paint.style = Paint.Style.FILL
-var x = 30f
+                        p.y += p.vy
+                        p.x += sin(tick * 2f + p.phase) * 2f
+                        paint.color = Color.argb(p.alpha, 255, Random.nextInt(80, 180), 0)
+                        paint.style = Paint.Style.FILL
+                        canvas.drawCircle(p.x, p.y, p.size, paint)
+                        if (p.y < 0) resetParticle(p)
+                    }
+                }
+            }
+
+            postInvalidateDelayed(16)
+        }
+
+        private fun resetParticle(p: Particle) {
+            val fresh = createParticle(width, height, randomY = false)
+            p.x = fresh.x
+            p.y = fresh.y
+            p.vx = fresh.vx
+            p.vy = fresh.vy
+        }
+
+        private fun drawGarland(canvas: Canvas) {
+            val colors = intArrayOf(
+                Color.RED, Color.GREEN, Color.YELLOW, Color.CYAN, Color.MAGENTA
+            )
+            val spacing = 65f
+            var index = 0
+            paint.style = Paint.Style.FILL
+
+            var x = 30f
 while (x < width - 20f) {
 drawBulb(canvas, x, 35f, colors[index % colors.size], index)
 drawBulb(canvas, x, height - 35f, colors[(index + 2) % colors.size], index + 1)
