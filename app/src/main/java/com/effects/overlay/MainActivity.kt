@@ -16,9 +16,9 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var mainSwitch: Switch
     private var selectedEffect = "SNOW"
-    private var selectedIntensity = 1 // 0 - Легкий, 1 - Звичайний, 2 - Сильний
-    private var enableDrifts = true
-    private var enableGarland = true
+    private var selectedIntensity = 1
+    private var enableGarland = false
+    private var currentLang = "UK"
 
     private val effectButtons = mutableMapOf<String, LinearLayout>()
     private val intensityButtons = mutableListOf<TextView>()
@@ -29,8 +29,8 @@ class MainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences("EffectsPrefs", Context.MODE_PRIVATE)
         selectedEffect = prefs.getString("effect", "SNOW") ?: "SNOW"
         selectedIntensity = prefs.getInt("intensity", 1)
-        enableDrifts = prefs.getBoolean("drifts", true)
-        enableGarland = prefs.getBoolean("garland", true)
+        enableGarland = prefs.getBoolean("garland", false)
+        currentLang = prefs.getString("lang", "UK") ?: "UK"
         val isRunning = prefs.getBoolean("running", false)
 
         val root = ScrollView(this).apply {
@@ -39,10 +39,44 @@ class MainActivity : AppCompatActivity() {
 
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(45, 70, 45, 70)
+            setPadding(45, 60, 45, 70)
         }
 
-        // Верхня панель із перемикачем
+        val langRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, 0, 0, 25)
+        }
+
+        val languages = listOf("UK" to "🇺🇦 УКР", "RU" to "🇷🇺 РУС", "EN" to "🇬🇧 ENG")
+        for ((code, label) in languages) {
+            val langBtn = TextView(this).apply {
+                text = label
+                textSize = 12f
+                setTextColor(Color.WHITE)
+                setPadding(24, 14, 24, 14)
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor(if (currentLang == code) "#3A86FF" else "#1B263B"))
+                    cornerRadius = 25f
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    setMargins(10, 0, 0, 0)
+                }
+                setOnClickListener {
+                    if (currentLang != code) {
+                        prefs.edit().putString("lang", code).apply()
+                        if (mainSwitch.isChecked) saveAndUpdateService(true)
+                        recreate()
+                    }
+                }
+            }
+            langRow.addView(langBtn)
+        }
+        container.addView(langRow)
+
         val headerCard = createRoundedBox("#1B263B", 45f).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -55,14 +89,22 @@ class MainActivity : AppCompatActivity() {
         }
 
         val titleText = TextView(this).apply {
-            text = "❄️ Ефекти"
+            text = when (currentLang) {
+                "RU" -> "❄️ Эффекты"
+                "EN" -> "❄️ Effects"
+                else -> "❄️ Ефекти"
+            }
             textSize = 24f
             setTextColor(Color.WHITE)
             setTypeface(null, android.graphics.Typeface.BOLD)
         }
 
         val subTitleText = TextView(this).apply {
-            text = "Обери настрій екрана"
+            text = when (currentLang) {
+                "RU" -> "Выбери настроение экрана"
+                "EN" -> "Choose screen mood"
+                else -> "Обери настрій екрана"
+            }
             textSize = 14f
             setTextColor(Color.parseColor("#A0B2C6"))
         }
@@ -76,7 +118,12 @@ class MainActivity : AppCompatActivity() {
                 if (checked) {
                     if (!Settings.canDrawOverlays(this@MainActivity)) {
                         isChecked = false
-                        Toast.makeText(this@MainActivity, "Дозвольте відображення поверх інших вікон!", Toast.LENGTH_LONG).show()
+                        val msg = when (currentLang) {
+                            "RU" -> "Разрешите отображение поверх других окон!"
+                            "EN" -> "Allow display over other apps!"
+                            else -> "Дозвольте відображення поверх інших вікон!"
+                        }
+                        Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
                         val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
                         startActivity(intent)
                     } else {
@@ -92,14 +139,29 @@ class MainActivity : AppCompatActivity() {
         headerCard.addView(mainSwitch)
         container.addView(headerCard)
 
-        // Сітка ефектів
-        val effectsData = listOf(
-            Triple("SNOW", "❄️ Сніг", "#3A86FF"),
-            Triple("RAIN", "🌧️ Дощ", "#2B5876"),
-            Triple("SAKURA", "🌸 Сакура", "#C86D98"),
-            Triple("STARS", "✨ Зірки", "#4B3F72"),
-            Triple("FIRE", "🔥 Вогонь", "#D95D39")
-        )
+        val effectsData = when (currentLang) {
+            "RU" -> listOf(
+                Triple("SNOW", "❄️ Снег", "#3A86FF"),
+                Triple("RAIN", "🌧️ Дождь", "#2B5876"),
+                Triple("SAKURA", "🌸 Сакура", "#C86D98"),
+                Triple("STARS", "✨ Звёзды", "#4B3F72"),
+                Triple("FIRE", "🔥 Огонь", "#D95D39")
+            )
+            "EN" -> listOf(
+                Triple("SNOW", "❄️ Snow", "#3A86FF"),
+                Triple("RAIN", "🌧️ Rain", "#2B5876"),
+                Triple("SAKURA", "🌸 Sakura", "#C86D98"),
+                Triple("STARS", "✨ Stars", "#4B3F72"),
+                Triple("FIRE", "🔥 Fire", "#D95D39")
+            )
+            else -> listOf(
+                Triple("SNOW", "❄️ Сніг", "#3A86FF"),
+                Triple("RAIN", "🌧️ Дощ", "#2B5876"),
+                Triple("SAKURA", "🌸 Сакура", "#C86D98"),
+                Triple("STARS", "✨ Зірки", "#4B3F72"),
+                Triple("FIRE", "🔥 Вогонь", "#D95D39")
+            )
+        }
 
         val grid = GridLayout(this).apply {
             columnCount = 3
@@ -139,9 +201,12 @@ class MainActivity : AppCompatActivity() {
         }
         container.addView(grid)
 
-        // Блок "СИЛА"
         val powerLabel = TextView(this).apply {
-            text = "СИЛА"
+            text = when (currentLang) {
+                "RU" -> "СИЛА"
+                "EN" -> "INTENSITY"
+                else -> "СИЛА"
+            }
             textSize = 13f
             setTextColor(Color.parseColor("#8D99AE"))
             setPadding(15, 25, 0, 15)
@@ -153,7 +218,11 @@ class MainActivity : AppCompatActivity() {
             setPadding(15, 15, 15, 15)
         }
 
-        val intensities = listOf("Легкий", "Звичайний", "Сильний")
+        val intensities = when (currentLang) {
+            "RU" -> listOf("Лёгкий", "Обычный", "Сильный")
+            "EN" -> listOf("Light", "Normal", "Heavy")
+            else -> listOf("Легкий", "Звичайний", "Сильний")
+        }
         intensities.forEachIndexed { index, textLabel ->
             val tab = TextView(this).apply {
                 text = textLabel
@@ -172,102 +241,78 @@ class MainActivity : AppCompatActivity() {
         }
         container.addView(powerRow)
 
-        // Блок "ДЕТАЛІ СНІГУ ТА ДЕКОР"
         val detailsLabel = TextView(this).apply {
-            text = "ДЕТАЛІ ТА ДЕКОР"
+            text = when (currentLang) {
+                "RU" -> "ДЕКОР"
+                "EN" -> "DECOR"
+                else -> "ДЕКОР"
+            }
             textSize = 13f
             setTextColor(Color.parseColor("#8D99AE"))
             setPadding(15, 35, 0, 15)
         }
         container.addView(detailsLabel)
 
-        val detailsRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        val garlandText = when (currentLang) {
+            "RU" -> "💡 Гирлянда по краям экрана"
+            "EN" -> "💡 Screen edge garland"
+            else -> "💡 Гірлянда по краях екрана"
         }
 
-        val btnDrifts = createToggleChip("🏔️ Кучугури", enableDrifts) { active ->
-            enableDrifts = active
-            if (mainSwitch.isChecked) saveAndUpdateService(true)
-        }
-        val btnGarland = createToggleChip("💡 Гірлянда", enableGarland) { active ->
+        val btnGarland = createToggleChip(garlandText, enableGarland) { active ->
             enableGarland = active
-            if (mainSwitch.isChecked) saveAndUpdateService(true)
+            saveAndUpdateService(mainSwitch.isChecked)
         }
-        val btnClean = createRoundedBox("#2B3A4A", 30f).apply {
-            gravity = Gravity.CENTER
-            setPadding(20, 30, 20, 30)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                setMargins(10, 0, 0, 0)
-            }
-            addView(TextView(this@MainActivity).apply {
-                text = "🧹 Прибирання"
-                setTextColor(Color.WHITE)
-                textSize = 13f
-                gravity = Gravity.CENTER
-            })
-            setOnClickListener {
-                val intent = Intent(this@MainActivity, OverlayService::class.java).apply {
-                    action = "CLEAR_DRIFTS"
-                }
-                startService(intent)
-                Toast.makeText(this@MainActivity, "Сніг прибрано!", Toast.LENGTH_SHORT).show()
-            }
-        }
-
-        detailsRow.addView(btnDrifts)
-        detailsRow.addView(btnGarland)
-        detailsRow.addView(btnClean)
-        container.addView(detailsRow)
+        container.addView(btnGarland)
 
         updateSelectionUI()
-        root.addView(container)
-        setContentView(root)
-    }
-
-    private fun createToggleChip(label: String, initialState: Boolean, onToggle: (Boolean) -> Unit): LinearLayout {
-        var state = initialState
-        return createRoundedBox(if (state) "#3A86FF" else "#1B263B", 30f).apply {
-            gravity = Gravity.CENTER
-            setPadding(20, 30, 20, 30)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                setMargins(0, 0, 10, 0)
-            }
-            val tv = TextView(this@MainActivity).apply {
-                text = label
-                setTextColor(Color.WHITE)
-                textSize = 13f
-                gravity = Gravity.CENTER
-            }
-            addView(tv)
-            setOnClickListener {
-                state = !state
-                background = GradientDrawable().apply {
-                    setColor(Color.parseColor(if (state) "#3A86FF" else "#1B263B"))
-                    cornerRadius = 30f
-                }
-                onToggle(state)
-            }
-        }
-    }
-
-    private fun updateSelectionUI() {
-        effectButtons.forEach { (id, view) ->
-            val bg = view.background as GradientDrawable
-            if (id == selectedEffect) {
-                bg.setStroke(6, Color.WHITE)
-            } else {
-                bg.setStroke(0, Color.TRANSPARENT)
-            }
-        }
-
-        intensityButtons.forEachIndexed { index, textView ->
-            if (index == selectedIntensity) {
-                textView.background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#3A86FF"))
-                    cornerRadius = 25f
-                }
-                textView.setTextColor(Color.WHITE)
-            } else {
+root.addView(container)
+setContentView(root)
+}
+private fun createToggleChip(label: String, initialState: Boolean, onToggle: (Boolean) -> Unit): LinearLayout {
+var state = initialState
+return createRoundedBox(if (state) "#3A86FF" else "#1B263B", 35f).apply {
+gravity = Gravity.CENTER
+setPadding(30, 35, 30, 35)
+layoutParams = LinearLayout.LayoutParams(
+LinearLayout.LayoutParams.MATCH_PARENT,
+LinearLayout.LayoutParams.WRAP_CONTENT
+)
+val tv = TextView(this@MainActivity).apply {
+text = label
+setTextColor(Color.WHITE)
+textSize = 15f
+gravity = Gravity.CENTER
+setTypeface(null, android.graphics.Typeface.BOLD)
+}
+addView(tv)
+setOnClickListener {
+state = !state
+background = GradientDrawable().apply {
+setColor(Color.parseColor(if (state) "#3A86FF" else "#1B263B"))
+cornerRadius = 35f
+}
+onToggle(state)
+}
+}
+}
+private fun updateSelectionUI() {
+effectButtons.forEach { (id, view) ->
+val bg = view.background as GradientDrawable
+if (id == selectedEffect) {
+bg.setStroke(6, Color.WHITE)
+} else {
+bg.setStroke(0, Color.TRANSPARENT)
+}
+}
+intensityButtons.forEachIndexed { index, textView ->
+if (index == selectedIntensity) {
+textView.background = GradientDrawable().apply {
+setColor(Color.parseColor("#3A86FF"))
+cornerRadius = 25f
+}
+textView.setTextColor(Color.WHITE)
+} else {
 textView.background = null
 textView.setTextColor(Color.parseColor("#A0B2C6"))
 }
@@ -277,7 +322,6 @@ private fun saveAndUpdateService(start: Boolean) {
 getSharedPreferences("EffectsPrefs", Context.MODE_PRIVATE).edit()
 .putString("effect", selectedEffect)
 .putInt("intensity", selectedIntensity)
-.putBoolean("drifts", enableDrifts)
 .putBoolean("garland", enableGarland)
 .putBoolean("running", start)
 .apply()
