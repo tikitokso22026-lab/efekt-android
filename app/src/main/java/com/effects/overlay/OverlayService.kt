@@ -17,6 +17,16 @@ class OverlayService : Service() {
     private lateinit var windowManager: WindowManager
     private var overlayView: EffectCanvasView? = null
 
+    private data class Particle(
+        var x: Float,
+        var y: Float,
+        var vx: Float,
+        var vy: Float,
+        var size: Float,
+        var alpha: Int,
+        var phase: Float
+    )
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -81,16 +91,6 @@ class OverlayService : Service() {
         private var intensity = 1
         private var driftsEnabled = true
         private var garlandEnabled = true
-
-        private data class Particle(
-            var x: Float,
-            var y: Float,
-            var vx: Float,
-            var vy: Float,
-            var size: Float,
-            var alpha: Int,
-            var phase: Float
-        )
 
         private val particles = mutableListOf<Particle>()
         private var driftHeights = FloatArray(0)
@@ -247,9 +247,9 @@ class OverlayService : Service() {
                         val twinkle = ((sin(tick * 1.5f + p.phase) + 1f) * 127f).toInt()
                         paint.color = Color.argb(twinkle, 255, 250, 205)
                         paint.style = Paint.Style.FILL
-canvas.drawCircle(p.x, p.y, p.size, paint)
-}
-"FIRE" -> {
+                        canvas.drawCircle(p.x, p.y, p.size, paint)
+                    }
+                    "FIRE" -> {
 p.y += p.vy
 p.x += sin(tick * 2f + p.phase) * 2f
 paint.color = Color.argb(p.alpha, 255, Random.nextInt(80, 180), 0)
